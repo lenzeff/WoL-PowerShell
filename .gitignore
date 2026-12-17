@@ -1,0 +1,31 @@
+# Windows
+Thumbs.db
+Desktop.ini
+
+# macOS
+.DS_Store
+
+# Linux
+*~
+
+# PowerShell
+*.ps1xml
+*.psm1~
+*.psd1~
+
+# Logs
+*.log
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Build artifacts
+bin/
+obj/
+dist/
+
+# Project-specific files
+CLI.config.psd1
