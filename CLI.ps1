@@ -96,7 +96,7 @@ function Save-Config {
     }
     $lines += '    )'
     $lines += '}'
-    Set-Content -Path $configPath -Value $lines -Encoding ASCII
+    Set-Content -Path $configPath -Value $lines -Encoding UTF8
 }
 
 function Read-Device {
@@ -115,6 +115,10 @@ function Read-Device {
     $targetPrompt = if ($targetDefault) { "Target [$targetDefault]" } else { 'Target' }
     $d.Target = Read-Host $targetPrompt
     if (-not $d.Target) { $d.Target = $targetDefault }
+    while ([string]::IsNullOrWhiteSpace([string]$d.Target)) {
+        Write-Host '  A target IP or hostname is required.' -ForegroundColor Yellow
+        $d.Target = Read-Host $targetPrompt
+    }
 
     $macDefault = if ($Existing) { [string]$Existing.Mac } else { '' }
     $d.Mac = $macDefault
@@ -160,10 +164,18 @@ function Read-Device {
     $portDefault = if ($Existing) { [string]$Existing.Port } else { '9' }
     Show-FormField 'DELIVERY OPTIONS' 'UDP port and time to wait for the host to come online'
     $portText = Read-Host "UDP port [$portDefault]"
-    $d.Port = if ($portText) { [int]$portText } else { [int]$portDefault }
+    while ($portText -and $portText.Trim() -notmatch '^\d+$') {
+        Write-Host '  Enter a number from 1 to 65535.' -ForegroundColor Yellow
+        $portText = Read-Host "UDP port [$portDefault]"
+    }
+    $d.Port = if ($portText) { [int]$portText.Trim() } else { [int]$portDefault }
     $timeoutDefault = if ($Existing) { [string]$Existing.Timeout } else { '480' }
     $timeoutText = Read-Host "Wait timeout in seconds [$timeoutDefault]"
-    $d.Timeout = if ($timeoutText) { [int]$timeoutText } else { [int]$timeoutDefault }
+    while ($timeoutText -and $timeoutText.Trim() -notmatch '^\d+$') {
+        Write-Host '  Enter a whole number of seconds.' -ForegroundColor Yellow
+        $timeoutText = Read-Host "Wait timeout in seconds [$timeoutDefault]"
+    }
+    $d.Timeout = if ($timeoutText) { [int]$timeoutText.Trim() } else { [int]$timeoutDefault }
     return $d
 }
 
