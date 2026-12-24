@@ -164,23 +164,23 @@ function Read-Device {
     if (-not $d.LocalIp) { $d.LocalIp = $localIpDefault }
     $portDefault = if ($Existing) { [string]$Existing.Port } else { '9' }
     Show-FormField 'DELIVERY OPTIONS' 'UDP port and time to wait for the host to come online'
-    $portText = Read-Host "UDP port [$portDefault]"
-    while ($true) {
-        $portValue = if ($portText) { $portText.Trim() } else { $portDefault }
-        if ($portValue -match '^\d+$' -and [long]$portValue -ge 1 -and [long]$portValue -le 65535) { break }
+    $portPrompt = "UDP port [$portDefault]"
+    $portText = Read-Host $portPrompt
+    $parsed = [long]0
+    while (-not ([long]::TryParse((if ($portText) { $portText.Trim() } else { $portDefault }), [ref]$parsed) -and $parsed -ge 1 -and $parsed -le 65535)) {
         Write-Host '  Enter a number from 1 to 65535.' -ForegroundColor Yellow
-        $portText = Read-Host
+        $portText = Read-Host $portPrompt
     }
-    $d.Port = [int]$portValue
+    $d.Port = [int]$parsed
     $timeoutDefault = if ($Existing) { [string]$Existing.Timeout } else { '480' }
-    $timeoutText = Read-Host "Wait timeout in seconds [$timeoutDefault]"
-    while ($true) {
-        $timeoutValue = if ($timeoutText) { $timeoutText.Trim() } else { $timeoutDefault }
-        if ($timeoutValue -match '^\d+$' -and [long]$timeoutValue -ge 0 -and [long]$timeoutValue -le 86400) { break }
+    $timeoutPrompt = "Wait timeout in seconds [$timeoutDefault]"
+    $timeoutText = Read-Host $timeoutPrompt
+    $parsed = [long]0
+    while (-not ([long]::TryParse((if ($timeoutText) { $timeoutText.Trim() } else { $timeoutDefault }), [ref]$parsed) -and $parsed -ge 0 -and $parsed -le 86400)) {
         Write-Host '  Enter a whole number of seconds from 0 to 86400.' -ForegroundColor Yellow
-        $timeoutText = Read-Host
+        $timeoutText = Read-Host $timeoutPrompt
     }
-    $d.Timeout = [int]$timeoutValue
+    $d.Timeout = [int]$parsed
     return $d
 }
 
