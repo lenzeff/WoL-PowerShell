@@ -167,7 +167,9 @@ function Read-Device {
     $portPrompt = "UDP port [$portDefault]"
     $portText = Read-Host $portPrompt
     $parsed = [long]0
-    while (-not ([long]::TryParse((if ($portText) { $portText.Trim() } else { $portDefault }), [ref]$parsed) -and $parsed -ge 1 -and $parsed -le 65535)) {
+    while ($true) {
+        $portValue = if ($portText) { $portText.Trim() } else { $portDefault }
+        if ([long]::TryParse($portValue, [ref]$parsed) -and $parsed -ge 1 -and $parsed -le 65535) { break }
         Write-Host '  Enter a number from 1 to 65535.' -ForegroundColor Yellow
         $portText = Read-Host $portPrompt
     }
@@ -176,7 +178,9 @@ function Read-Device {
     $timeoutPrompt = "Wait timeout in seconds [$timeoutDefault]"
     $timeoutText = Read-Host $timeoutPrompt
     $parsed = [long]0
-    while (-not ([long]::TryParse((if ($timeoutText) { $timeoutText.Trim() } else { $timeoutDefault }), [ref]$parsed) -and $parsed -ge 0 -and $parsed -le 86400)) {
+    while ($true) {
+        $timeoutValue = if ($timeoutText) { $timeoutText.Trim() } else { $timeoutDefault }
+        if ([long]::TryParse($timeoutValue, [ref]$parsed) -and $parsed -ge 0 -and $parsed -le 86400) { break }
         Write-Host '  Enter a whole number of seconds from 0 to 86400.' -ForegroundColor Yellow
         $timeoutText = Read-Host $timeoutPrompt
     }
