@@ -118,6 +118,7 @@ function Read-Device {
     while ([string]::IsNullOrWhiteSpace([string]$d.Target)) {
         Write-Host '  A target IP or hostname is required.' -ForegroundColor Yellow
         $d.Target = Read-Host $targetPrompt
+        if (-not $d.Target) { $d.Target = $targetDefault }
     }
 
     $macDefault = if ($Existing) { [string]$Existing.Mac } else { '' }
@@ -164,18 +165,22 @@ function Read-Device {
     $portDefault = if ($Existing) { [string]$Existing.Port } else { '9' }
     Show-FormField 'DELIVERY OPTIONS' 'UDP port and time to wait for the host to come online'
     $portText = Read-Host "UDP port [$portDefault]"
-    while ($portText -and $portText.Trim() -notmatch '^\d+$') {
+    while ($true) {
+        $portValue = if ($portText) { $portText.Trim() } else { $portDefault }
+        if ($portValue -match '^\d+$' -and [long]$portValue -ge 1 -and [long]$portValue -le 65535) { break }
         Write-Host '  Enter a number from 1 to 65535.' -ForegroundColor Yellow
-        $portText = Read-Host "UDP port [$portDefault]"
+        $portText = Read-Host
     }
-    $d.Port = if ($portText) { [int]$portText.Trim() } else { [int]$portDefault }
+    $d.Port = [int]$portValue
     $timeoutDefault = if ($Existing) { [string]$Existing.Timeout } else { '480' }
     $timeoutText = Read-Host "Wait timeout in seconds [$timeoutDefault]"
-    while ($timeoutText -and $timeoutText.Trim() -notmatch '^\d+$') {
-        Write-Host '  Enter a whole number of seconds.' -ForegroundColor Yellow
-        $timeoutText = Read-Host "Wait timeout in seconds [$timeoutDefault]"
+    while ($true) {
+        $timeoutValue = if ($timeoutText) { $timeoutText.Trim() } else { $timeoutDefault }
+        if ($timeoutValue -match '^\d+$' -and [long]$timeoutValue -ge 0 -and [long]$timeoutValue -le 86400) { break }
+        Write-Host '  Enter a whole number of seconds from 0 to 86400.' -ForegroundColor Yellow
+        $timeoutText = Read-Host
     }
-    $d.Timeout = if ($timeoutText) { [int]$timeoutText.Trim() } else { [int]$timeoutDefault }
+    $d.Timeout = [int]$timeoutValue
     return $d
 }
 
