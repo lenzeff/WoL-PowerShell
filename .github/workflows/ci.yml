@@ -46,150 +46,153 @@ jobs:
           }
           Test-ModuleManifest -Path (Join-Path $PWD 'WoL/WoL.psd1') | Out-Null
 
+          # The test file is written as a line array because a here-string
+          # terminator must start at column 0, which a YAML block scalar does not allow.
           $testFile = Join-Path $PWD 'WoL.Tests.ps1'
-          @'
-          BeforeAll {
-              $modulePath = Join-Path $PSScriptRoot 'WoL'
-              Import-Module $modulePath -Force
-              $script:module = Get-Module WoL
-          }
-
-          Describe 'Module package' {
-              It 'imports and exports only the public commands and aliases' {
-                  $exported = @(Get-Command -Module WoL | Select-Object -ExpandProperty Name | Sort-Object)
-                  $exported | Should -Be @('Get-HostOnline', 'Send-MagicPacket', 'Send-MP', 'Send-WakePacket', 'Send-WoL')
-                  (Get-Command Send-MagicPacket).Parameters.ContainsKey('ARP') | Should -BeFalse
-              }
-
-              It 'declares PowerShell 5.1 and the expected root module' {
-                  $manifest = Test-ModuleManifest -Path (Join-Path $PSScriptRoot 'WoL/WoL.psd1')
-                  $manifest.PowerShellVersion | Should -Be '5.1'
-                  $manifest.RootModule | Should -Be 'WoL.psm1'
-              }
-          }
-
-          Describe 'Get-HostOnline' {
-              It 'returns a Boolean for loopback' {
-                  (Get-HostOnline -Target '127.0.0.1') | Should -BeOfType [bool]
-              }
-
-              It 'returns a Boolean for an unreachable documentation address' {
-                  # Status differs by platform; only the return type is portable.
-                  (Get-HostOnline -Target '192.0.2.1' -Timeout 200) | Should -BeOfType [bool]
-              }
-
-              It 'rejects a timeout below one millisecond' {
-                  { Get-HostOnline -Target '127.0.0.1' -Timeout 0 } | Should -Throw '*Timeout must be at least 1*'
-                  { Get-HostOnline -Target '127.0.0.1' -Timeout -1 } | Should -Throw '*Timeout must be at least 1*'
-              }
-
-              It 'requires a target' {
-                  { Get-HostOnline -Target '' } | Should -Throw
-              }
-          }
-
-          Describe 'Magic packet construction' {
-              It 'creates the standard 102-byte packet' {
-                  $packet = & $script:module { New-MagicPacket -Mac '02-00-00-00-00-01' }
-                  $packet | Should -HaveCount 102
-                  $packet[0..5] | Should -Be ([byte[]](255, 255, 255, 255, 255, 255))
-                  $packet[6..17] | Should -Be ([byte[]](2, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 1))
-                  $packet[18..101] | Should -Be ($packet[6..17] * 7)
-              }
-
-              It 'accepts colon-separated MAC addresses' {
-                  $packet = & $script:module { New-MagicPacket -Mac '02:00:00:00:00:01' }
-                  $packet | Should -HaveCount 102
-              }
-
-              It 'rejects malformed or incorrectly sized MAC addresses' {
-                  foreach ($mac in @('not-a-mac', '02-00-00-00-00', '02-00-00-00-00-01-02', 'GG-00-00-00-00-01')) {
-                      { & $script:module { param($value) New-MagicPacket -Mac $value } $mac } | Should -Throw
-                  }
-              }
-          }
-
-          Describe 'Send-MagicPacket validation and sending' {
-              BeforeEach {
-                  $script:sendArgs = @{ Mac = '02-00-00-00-00-01'; Broadcast = '127.0.0.255'; LocalIp = '127.0.0.1'; Count = 1; Interval = 0 }
-              }
-
-              It 'sends a packet without waiting' {
-                  { Send-MagicPacket @sendArgs } | Should -Not -Throw
-                  (Send-MagicPacket @sendArgs) | Should -BeNullOrEmpty
-              }
-
-              It 'accepts one or more MAC addresses' {
-                  { Send-MagicPacket @sendArgs -Mac '02-00-00-00-00-01','02-00-00-00-00-02' } | Should -Not -Throw
-              }
-
-              It 'accepts colon and compact MAC formats' {
-                  { Send-MagicPacket @sendArgs -Mac '02:00:00:00:00:01' } | Should -Not -Throw
-                  { Send-MagicPacket @sendArgs -Mac '020000000001' } | Should -Not -Throw
-              }
-
-              It 'requires a MAC, broadcast address, and local address' {
-                  { Send-MagicPacket -Broadcast '127.0.0.255' -LocalIp '127.0.0.1' -Count 1 } | Should -Throw '*Mac is required*'
-                  { Send-MagicPacket -Mac '02-00-00-00-00-01' -LocalIp '127.0.0.1' -Count 1 } | Should -Throw '*Broadcast is required*'
-                  { Send-MagicPacket -Mac '02-00-00-00-00-01' -Broadcast '127.0.0.255' -Count 1 } | Should -Throw '*LocalIp is required*'
-              }
-
-              It 'rejects invalid MACs, IP addresses, ports, counts, and intervals' {
-                  { Send-MagicPacket @sendArgs -Mac 'not-a-mac' } | Should -Throw '*Invalid MAC address*'
-                  { Send-MagicPacket @sendArgs -Broadcast 'not-an-ip' } | Should -Throw '*Invalid -Broadcast*'
-                  { Send-MagicPacket @sendArgs -LocalIp 'not-an-ip' } | Should -Throw '*Invalid -LocalIp*'
-                  { Send-MagicPacket @sendArgs -Port 0 } | Should -Throw '*Port must be between*'
-                  { Send-MagicPacket @sendArgs -Port 65536 } | Should -Throw '*Port must be between*'
-                  { Send-MagicPacket @sendArgs -Count 0 } | Should -Throw '*Count must be at least 1*'
-                  { Send-MagicPacket @sendArgs -Count -1 } | Should -Throw '*Count must be at least 1*'
-                  { Send-MagicPacket @sendArgs -Interval -1 } | Should -Throw '*Interval cannot be negative*'
-              }
-
-              It 'requires a target when waiting' {
-                  { Send-MagicPacket @sendArgs -Wait -Timeout 1 } | Should -Throw '*Target is required*'
-              }
-
-              It 'rejects negative wait timeouts' {
-                  { Send-MagicPacket @sendArgs -Target '192.0.2.1' -Wait -Timeout -1 } | Should -Throw '*Timeout cannot be negative*'
-              }
-
-              It 'pairs multiple targets with multiple MACs by position' {
-                  { Send-MagicPacket @sendArgs -Mac '02-00-00-00-00-01','02-00-00-00-00-02' -Target '192.0.2.1','192.0.2.2' } | Should -Not -Throw
-              }
-
-              It 'rejects mismatched target and MAC array lengths' {
-                  { Send-MagicPacket @sendArgs -Mac '02-00-00-00-00-01','02-00-00-00-00-02' -Target '192.0.2.1','192.0.2.2','192.0.2.3' } | Should -Throw '*number of targets must match*'
-              }
-
-              It 'returns a Boolean result when waiting' {
-                  $result = Send-MagicPacket @sendArgs -Target '192.0.2.1' -Wait -Timeout 1
-                  $result | Should -BeOfType [bool]
-              }
-          }
-
-          Describe 'CLI and source hygiene' {
-              It 'parses the CLI without executing its interactive menu' {
-                  $tokens = $null
-                  $parseErrors = $null
-                  [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot 'CLI.ps1'), [ref]$tokens, [ref]$parseErrors) | Out-Null
-                  $parseErrors | Should -BeNullOrEmpty
-              }
-
-              It 'keeps ARP lookup out of the reusable module' {
-                  (Get-Command Send-MagicPacket).Parameters.Keys | Should -Not -Contain 'ARP'
-                  $cli = Get-Content (Join-Path $PSScriptRoot 'CLI.ps1') -Raw
-                  $cli | Should -Match 'if \(\$env:OS -ne ''Windows_NT''\) \{ return \$null \}'
-              }
-
-              It 'keeps project source files ASCII-only' {
-                  $files = @('CLI.ps1', 'WoL/WoL.psm1', 'WoL/WoL.psd1', 'WoL/Public/Get-HostOnline.ps1', 'WoL/Public/Send-MagicPacket.ps1')
-                  foreach ($relativePath in $files) {
-                      $bytes = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot $relativePath))
-                      ($bytes | Where-Object { $_ -gt 127 } | Measure-Object).Count | Should -Be 0 -Because $relativePath
-                  }
-              }
-          }
-          '@ | Set-Content -Path $testFile -Encoding UTF8
+          $testLines = @(
+              'BeforeAll {',
+              '    $modulePath = Join-Path $PSScriptRoot ''WoL''',
+              '    Import-Module $modulePath -Force',
+              '    $script:module = Get-Module WoL',
+              '}',
+              '',
+              'Describe ''Module package'' {',
+              "    It 'imports and exports only the public commands and aliases' {",
+              '        $exported = @(Get-Command -Module WoL | Select-Object -ExpandProperty Name | Sort-Object)',
+              '        $exported | Should -Be @(''Get-HostOnline'', ''Send-MagicPacket'', ''Send-MP'', ''Send-WakePacket'', ''Send-WoL'')',
+              "        (Get-Command Send-MagicPacket).Parameters.ContainsKey('ARP') | Should -BeFalse",
+              '    }',
+              '',
+              "    It 'declares PowerShell 5.1 and the expected root module' {",
+              '        $manifest = Test-ModuleManifest -Path (Join-Path $PSScriptRoot ''WoL/WoL.psd1'')',
+              '        $manifest.PowerShellVersion | Should -Be ''5.1''',
+              '        $manifest.RootModule | Should -Be ''WoL.psm1''',
+              '    }',
+              '}',
+              '',
+              "Describe 'Get-HostOnline' {",
+              "    It 'returns a Boolean for loopback' {",
+              "        (Get-HostOnline -Target '127.0.0.1') | Should -BeOfType [bool]",
+              '    }',
+              '',
+              "    It 'returns a Boolean for an unreachable documentation address' {",
+              '        # Status differs by platform; only the return type is portable.',
+              "        (Get-HostOnline -Target '192.0.2.1' -Timeout 200) | Should -BeOfType [bool]",
+              '    }',
+              '',
+              "    It 'rejects a timeout below one millisecond' {",
+              "        { Get-HostOnline -Target '127.0.0.1' -Timeout 0 } | Should -Throw '*Timeout must be at least 1*'",
+              "        { Get-HostOnline -Target '127.0.0.1' -Timeout -1 } | Should -Throw '*Timeout must be at least 1*'",
+              '    }',
+              '',
+              "    It 'requires a target' {",
+              "        { Get-HostOnline -Target '' } | Should -Throw",
+              '    }',
+              '}',
+              '',
+              "Describe 'Magic packet construction' {",
+              "    It 'creates the standard 102-byte packet' {",
+              '        $packet = & $script:module { New-MagicPacket -Mac ''02-00-00-00-00-01'' }',
+              '        $packet | Should -HaveCount 102',
+              '        $packet[0..5] | Should -Be ([byte[]](255, 255, 255, 255, 255, 255))',
+              '        $packet[6..17] | Should -Be ([byte[]](2, 0, 0, 0, 0, 1, 2, 0, 0, 0, 0, 1))',
+              '        $packet[18..101] | Should -Be ($packet[6..17] * 7)',
+              '    }',
+              '',
+              "    It 'accepts colon-separated MAC addresses' {",
+              '        $packet = & $script:module { New-MagicPacket -Mac ''02:00:00:00:00:01'' }',
+              '        $packet | Should -HaveCount 102',
+              '    }',
+              '',
+              "    It 'rejects malformed or incorrectly sized MAC addresses' {",
+              '        foreach ($mac in @(''not-a-mac'', ''02-00-00-00-00'', ''02-00-00-00-00-01-02'', ''GG-00-00-00-00-01'')) {',
+              '            { & $script:module { param($value) New-MagicPacket -Mac $value } $mac } | Should -Throw',
+              '        }',
+              '    }',
+              '}',
+              '',
+              "Describe 'Send-MagicPacket validation and sending' {",
+              '    BeforeEach {',
+              '        $script:sendArgs = @{ Mac = ''02-00-00-00-00-01''; Broadcast = ''127.0.0.255''; LocalIp = ''127.0.0.1''; Count = 1; Interval = 0 }',
+              '    }',
+              '',
+              "    It 'sends a packet without waiting' {",
+              '        { Send-MagicPacket @sendArgs } | Should -Not -Throw',
+              '        (Send-MagicPacket @sendArgs) | Should -BeNullOrEmpty',
+              '    }',
+              '',
+              "    It 'accepts one or more MAC addresses' {",
+              "        { Send-MagicPacket @sendArgs -Mac '02-00-00-00-00-01','02-00-00-00-00-02' } | Should -Not -Throw",
+              '    }',
+              '',
+              "    It 'accepts colon and compact MAC formats' {",
+              "        { Send-MagicPacket @sendArgs -Mac '02:00:00:00:00:01' } | Should -Not -Throw",
+              "        { Send-MagicPacket @sendArgs -Mac '020000000001' } | Should -Not -Throw",
+              '    }',
+              '',
+              "    It 'requires a MAC, broadcast address, and local address' {",
+              "        { Send-MagicPacket -Broadcast '127.0.0.255' -LocalIp '127.0.0.1' -Count 1 } | Should -Throw '*Mac is required*'",
+              "        { Send-MagicPacket -Mac '02-00-00-00-00-01' -LocalIp '127.0.0.1' -Count 1 } | Should -Throw '*Broadcast is required*'",
+              "        { Send-MagicPacket -Mac '02-00-00-00-00-01' -Broadcast '127.0.0.255' -Count 1 } | Should -Throw '*LocalIp is required*'",
+              '    }',
+              '',
+              "    It 'rejects invalid MACs, IP addresses, ports, counts, and intervals' {",
+              "        { Send-MagicPacket @sendArgs -Mac 'not-a-mac' } | Should -Throw '*Invalid MAC address*'",
+              "        { Send-MagicPacket @sendArgs -Broadcast 'not-an-ip' } | Should -Throw '*Invalid -Broadcast*'",
+              "        { Send-MagicPacket @sendArgs -LocalIp 'not-an-ip' } | Should -Throw '*Invalid -LocalIp*'",
+              "        { Send-MagicPacket @sendArgs -Port 0 } | Should -Throw '*Port must be between*'",
+              "        { Send-MagicPacket @sendArgs -Port 65536 } | Should -Throw '*Port must be between*'",
+              "        { Send-MagicPacket @sendArgs -Count 0 } | Should -Throw '*Count must be at least 1*'",
+              "        { Send-MagicPacket @sendArgs -Count -1 } | Should -Throw '*Count must be at least 1*'",
+              "        { Send-MagicPacket @sendArgs -Interval -1 } | Should -Throw '*Interval cannot be negative*'",
+              '    }',
+              '',
+              "    It 'requires a target when waiting' {",
+              "        { Send-MagicPacket @sendArgs -Wait -Timeout 1 } | Should -Throw '*Target is required*'",
+              '    }',
+              '',
+              "    It 'rejects negative wait timeouts' {",
+              "        { Send-MagicPacket @sendArgs -Target '192.0.2.1' -Wait -Timeout -1 } | Should -Throw '*Timeout cannot be negative*'",
+              '    }',
+              '',
+              "    It 'pairs multiple targets with multiple MACs by position' {",
+              "        { Send-MagicPacket @sendArgs -Mac '02-00-00-00-00-01','02-00-00-00-00-02' -Target '192.0.2.1','192.0.2.2' } | Should -Not -Throw",
+              '    }',
+              '',
+              "    It 'rejects mismatched target and MAC array lengths' {",
+              "        { Send-MagicPacket @sendArgs -Mac '02-00-00-00-00-01','02-00-00-00-00-02' -Target '192.0.2.1','192.0.2.2','192.0.2.3' } | Should -Throw '*number of targets must match*'",
+              '    }',
+              '',
+              "    It 'returns a Boolean result when waiting' {",
+              '        $result = Send-MagicPacket @sendArgs -Target ''192.0.2.1'' -Wait -Timeout 1',
+              '        $result | Should -BeOfType [bool]',
+              '    }',
+              '}',
+              '',
+              "Describe 'CLI and source hygiene' {",
+              "    It 'parses the CLI without executing its interactive menu' {",
+              '        $tokens = $null',
+              '        $parseErrors = $null',
+              '        [System.Management.Automation.Language.Parser]::ParseFile((Join-Path $PSScriptRoot ''CLI.ps1''), [ref]$tokens, [ref]$parseErrors) | Out-Null',
+              '        $parseErrors | Should -BeNullOrEmpty',
+              '    }',
+              '',
+              "    It 'keeps ARP lookup out of the reusable module' {",
+              "        (Get-Command Send-MagicPacket).Parameters.Keys | Should -Not -Contain 'ARP'",
+              '        $cli = Get-Content (Join-Path $PSScriptRoot ''CLI.ps1'') -Raw',
+              '        $cli | Should -Match ''if \(\$env:OS -ne ''Windows_NT''\) \{ return \$null \}''',
+              '    }',
+              '',
+              "    It 'keeps project source files ASCII-only' {",
+              '        $files = @(''CLI.ps1'', ''WoL/WoL.psm1'', ''WoL/WoL.psd1'', ''WoL/Public/Get-HostOnline.ps1'', ''WoL/Public/Send-MagicPacket.ps1'')',
+              '        foreach ($relativePath in $files) {',
+              '            $bytes = [System.IO.File]::ReadAllBytes((Join-Path $PSScriptRoot $relativePath))',
+              '            ($bytes | Where-Object { $_ -gt 127 } | Measure-Object).Count | Should -Be 0 -Because $relativePath',
+              '        }',
+              '    }',
+              '}'
+          )
+          Set-Content -Path $testFile -Value $testLines -Encoding UTF8
           Invoke-Pester -Path $testFile -CI -Output Detailed
 
   test-windows-powershell:
@@ -219,9 +222,13 @@ jobs:
           }
           Test-ModuleManifest -Path (Join-Path $PWD 'WoL/WoL.psd1') | Out-Null
           Import-Module (Join-Path $PWD 'WoL') -Force
-          (Get-HostOnline -Target '127.0.0.1') -is [bool] | Should -BeTrue
-          $packet = & (Get-Module WoL) { New-MagicPacket -Mac '02-00-00-00-00-01' }
-          $packet.Length | Should -Be 102
-          { Send-MagicPacket -Mac '02-00-00-00-00-01' -Broadcast '127.0.0.255' -LocalIp '127.0.0.1' -Count 1 -Interval 0 } | Should -Not -Throw
-          { Send-MagicPacket -Mac '02-00-00-00-00-01-02' -Broadcast '127.0.0.255' -LocalIp '127.0.0.1' -Count 1 } | Should -Throw
+          try {
+              (Get-HostOnline -Target '127.0.0.1') -is [bool] | Should -BeTrue
+              $packet = & (Get-Module WoL) { New-MagicPacket -Mac '02-00-00-00-00-01' }
+              $packet.Length | Should -Be 102
+              { Send-MagicPacket -Mac '02-00-00-00-00-01' -Broadcast '127.0.0.255' -LocalIp '127.0.0.1' -Count 1 -Interval 0 } | Should -Not -Throw
+              { Send-MagicPacket -Mac '02-00-00-00-00-01-02' -Broadcast '127.0.0.255' -LocalIp '127.0.0.1' -Count 1 } | Should -Throw
+          } catch {
+              throw "Windows PowerShell 5.1 check failed: $($_.Exception.Message)"
+          }
           Write-Host 'Windows PowerShell 5.1 checks passed.'
