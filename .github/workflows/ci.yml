@@ -39,7 +39,10 @@ jobs:
               (Join-Path $PWD 'WoL/Public/Get-HostOnline.ps1'),
               (Join-Path $PWD 'WoL/Public/Send-MagicPacket.ps1')
           )
-          $findings = @(Invoke-ScriptAnalyzer -Path $sourceFiles -Severity @('Error', 'Warning'))
+          $findings = @()
+          foreach ($sourceFile in $sourceFiles) {
+              $findings += @(Invoke-ScriptAnalyzer -Path $sourceFile -Severity @('Error', 'Warning'))
+          }
           if ($findings.Count -gt 0) {
               $findings | Format-Table -AutoSize -Wrap
           }
