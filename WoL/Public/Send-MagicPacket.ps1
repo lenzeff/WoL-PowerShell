@@ -33,6 +33,8 @@ function Send-MagicPacket {
         when -Wait is specified. Arrays are paired with -Mac by position.
     .PARAMETER Wait
         Switch. When specified, waits for the host to come online after sending the packet.
+    .PARAMETER AsObject
+        Returns one result object per device with packet, online, and elapsed-time details.
     .PARAMETER Timeout
         Maximum time in seconds to wait for the host to come online. Used only with -Wait.
         Defaults to 480 (8 minutes).
@@ -48,6 +50,8 @@ function Send-MagicPacket {
         '02-00-00-00-00-01','02-00-00-00-00-02' | Send-MagicPacket -Broadcast '192.0.2.255' -LocalIp '192.0.2.10'
     .EXAMPLE
         $devices | Send-MagicPacket -Broadcast '192.0.2.255' -LocalIp '192.0.2.10' -Wait
+    .EXAMPLE
+        $devices | Send-MagicPacket -Broadcast '192.0.2.255' -LocalIp '192.0.2.10' -Wait -AsObject
     #>
     [CmdletBinding()]
     param(
@@ -75,6 +79,9 @@ function Send-MagicPacket {
 
         [Parameter()]
         [switch]$Wait,
+
+        [Parameter()]
+        [switch]$AsObject,
 
         [Parameter()]
         [int]$Timeout = 480
@@ -159,29 +166,44 @@ function Send-MagicPacket {
                 $udp.Dispose()
             }
 
-            if (-not $Wait) {
-                continue
-            }
-
-            if (Get-HostOnline -Target $entry.Target) {
-                Write-Output $true
-                continue
-            }
-
-            $start = Get-Date
-            $online = $false
-            while ($true) {
-                $sec = [int]((Get-Date) - $start).TotalSeconds
-                if ($sec -ge $Timeout) { break }
-
+            $online = $null
+            $elapsedSeconds = 0
+            if ($Wait) {
+                $waitTimer = [System.Diagnostics.Stopwatch]::StartNew()
                 if (Get-HostOnline -Target $entry.Target) {
                     $online = $true
-                    break
                 }
+                else {
+                    $start = Get-Date
+                    $online = $false
+                    while ($true) {
+                        $sec = [int]((Get-Date) - $start).TotalSeconds
+                        if ($sec -ge $Timeout) { break }
 
-                Start-Sleep -Milliseconds 500
+                        if (Get-HostOnline -Target $entry.Target) {
+                            $online = $true
+                            break
+                        }
+
+                        Start-Sleep -Milliseconds 500
+                    }
+                }
+                $waitTimer.Stop()
+                $elapsedSeconds = [Math]::Round($waitTimer.Elapsed.TotalSeconds, 2)
             }
-            Write-Output $online
+
+            if ($AsObject) {
+                [pscustomobject]@{
+                    Mac = [string]$entry.Mac
+                    Target = $entry.Target
+                    PacketSent = $true
+                    Online = $online
+                    ElapsedSeconds = $elapsedSeconds
+                }
+            }
+            elseif ($Wait) {
+                Write-Output $online
+            }
         }
     }
 }

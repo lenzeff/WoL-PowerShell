@@ -105,6 +105,13 @@ $devices = @(
 $devices | Send-MagicPacket -Broadcast '192.0.2.255' -LocalIp '192.0.2.10' -Wait -Timeout 60
 ```
 
+Add `-AsObject` to receive a result object for each device instead of a Boolean. The object includes `Mac`, `Target`, `PacketSent`, `Online`, and `ElapsedSeconds`. `Online` is `$null` if `-Wait` is not used.
+
+```powershell
+$results = $devices | Send-MagicPacket -Broadcast '192.0.2.255' -LocalIp '192.0.2.10' -Wait -Timeout 60 -AsObject
+$results | Where-Object { $_.Online } | Export-Csv ./wake-results.csv -NoTypeInformation
+```
+
 ### Exported commands and aliases
 
 | Command | Purpose |
@@ -140,6 +147,7 @@ Get-HostOnline -Target '192.0.2.20' -Timeout 1200
 | `-Interval` | `int` | No | `500` | Delay in milliseconds between packet sends; must not be negative. |
 | `-Target` | `object` (one target, array, or pipeline property) | Required with `-Wait` | — | Target IP/hostname to ping after sending. Arrays pair positionally with `-Mac`; pipeline objects can provide a `Target` property. |
 | `-Wait` | `switch` | No | Off | Polls the target after sending and emits a Boolean result. Requires `-Target`. |
+| `-AsObject` | `switch` | No | Off | Returns a result object per device with `Mac`, `Target`, `PacketSent`, `Online`, and `ElapsedSeconds`. `Online` is `$null` without `-Wait`. |
 | `-Timeout` | `int` | No | `480` seconds | Maximum wait duration when `-Wait` is used. |
 
 `-Mac`, `-Broadcast`, and `-LocalIp` are the three required inputs for sending a packet. `-Target` is conditionally required only when `-Wait` is present. The timeout is in seconds here, unlike `Get-HostOnline -Timeout`, which is in milliseconds.
