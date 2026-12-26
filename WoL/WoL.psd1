@@ -24,4 +24,22 @@
         'Send-WoL',
         'Send-MP'
     )
+
+    PrivateData = @{
+        PSData = @{
+            ProjectUri = 'https://github.com/lenzeff/WoL-PowerShell'
+            LicenseUri = 'https://raw.githubusercontent.com/lenzeff/WoL-PowerShell/main/LICENSE'
+            Tags = @(
+                'WakeOnLAN',
+                'WoL',
+                'Networking',
+                'PowerShell',
+                'Windows',
+                'Linux',
+                'macOS',
+                'Desktop',
+                'Core'
+            )
+        }
+    }
 }
