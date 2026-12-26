@@ -1,6 +1,6 @@
 @{
     # Module identity
-    ModuleVersion     = '26.3.19'
+    ModuleVersion     = '26.3.35'
     GUID              = '8f3a1c2e-4b5d-4e6f-9a7b-1c2d3e4f5a6b'
     Author            = 'Lenzeff (https://github.com/lenzeff)'
     Copyright         = '(c) 2026 Lenzeff. Licensed under the MIT License.'
@@ -24,4 +24,22 @@
         'Send-WoL',
         'Send-MP'
     )
+
+    PrivateData = @{
+        PSData = @{
+            ProjectUri = 'https://github.com/lenzeff/WoL-PowerShell'
+            LicenseUri = 'https://raw.githubusercontent.com/lenzeff/WoL-PowerShell/main/LICENSE'
+            Tags = @(
+                'WakeOnLAN',
+                'WoL',
+                'Networking',
+                'PowerShell',
+                'Windows',
+                'Linux',
+                'macOS',
+                'Desktop',
+                'Core'
+            )
+        }
+    }
 }

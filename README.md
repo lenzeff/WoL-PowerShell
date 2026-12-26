@@ -87,6 +87,31 @@ Send-MagicPacket `
 
 The command returns one Boolean result per target when `-Wait` is used. If one `-Target` is supplied with multiple MACs, that target is used for each MAC. `-Target` is not needed unless `-Wait` is specified.
 
+You can also pipe MAC address strings to the command:
+
+```powershell
+@('02-00-00-00-00-01', '02-00-00-00-00-02') |
+    Send-MagicPacket -Broadcast '192.0.2.255' -LocalIp '192.0.2.10'
+```
+
+Or pipe objects with `Mac` and `Target` properties. Each object is processed independently; with `-Wait`, the command returns one Boolean for each object:
+
+```powershell
+$devices = @(
+    [pscustomobject]@{ Mac = '02-00-00-00-00-01'; Target = '192.0.2.20' },
+    [pscustomobject]@{ Mac = '02-00-00-00-00-02'; Target = '192.0.2.21' }
+)
+
+$devices | Send-MagicPacket -Broadcast '192.0.2.255' -LocalIp '192.0.2.10' -Wait -Timeout 60
+```
+
+Add `-AsObject` to receive a result object for each device instead of a Boolean. The object includes `Mac`, `Target`, `PacketSent`, `Online`, and `ElapsedSeconds`. `Online` is `$null` if `-Wait` is not used.
+
+```powershell
+$results = $devices | Send-MagicPacket -Broadcast '192.0.2.255' -LocalIp '192.0.2.10' -Wait -Timeout 60 -AsObject
+$results | Where-Object { $_.Online } | Export-Csv ./wake-results.csv -NoTypeInformation
+```
+
 ### Exported commands and aliases
 
 | Command | Purpose |
@@ -114,14 +139,15 @@ Get-HostOnline -Target '192.0.2.20' -Timeout 1200
 
 | Parameter | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `-Mac` | `object` (one MAC or array) | Yes | — | Target MAC address(es), 12 hexadecimal digits; colon or hyphen separators are accepted. |
+| `-Mac` | `object` (one MAC, array, or pipeline input) | Yes | — | Target MAC address(es), 12 hexadecimal digits; colon or hyphen separators are accepted. Accepts pipeline strings or objects with a `Mac` property. `-MacAddress` is also available as a parameter alias. |
 | `-Broadcast` | `string` | Yes | — | UDP destination broadcast address for the subnet. |
 | `-LocalIp` | `string` | Yes | — | Local IP address to bind the UDP socket to; select the interface on the target LAN. |
 | `-Port` | `int` | No | `9` | UDP destination port, from 1 to 65535. |
 | `-Count` | `int` | No | `5` | Number of packets per MAC; must be at least 1. |
 | `-Interval` | `int` | No | `500` | Delay in milliseconds between packet sends; must not be negative. |
-| `-Target` | `object` (one target or array) | Required with `-Wait` | — | Target IP/hostname to ping after sending. Arrays pair positionally with `-Mac`. |
+| `-Target` | `object` (one target, array, or pipeline property) | Required with `-Wait` | — | Target IP/hostname to ping after sending. Arrays pair positionally with `-Mac`; pipeline objects can provide a `Target` property. |
 | `-Wait` | `switch` | No | Off | Polls the target after sending and emits a Boolean result. Requires `-Target`. |
+| `-AsObject` | `switch` | No | Off | Returns a result object per device with `Mac`, `Target`, `PacketSent`, `Online`, and `ElapsedSeconds`. `Online` is `$null` without `-Wait`. |
 | `-Timeout` | `int` | No | `480` seconds | Maximum wait duration when `-Wait` is used. |
 
 `-Mac`, `-Broadcast`, and `-LocalIp` are the three required inputs for sending a packet. `-Target` is conditionally required only when `-Wait` is present. The timeout is in seconds here, unlike `Get-HostOnline -Timeout`, which is in milliseconds.

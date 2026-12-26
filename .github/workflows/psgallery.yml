@@ -1,0 +1,75 @@
+name: Publish PowerShell Gallery
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_branch == 'main'
+    environment: psgallery
+    runs-on: windows-latest
+    timeout-minutes: 360
+    steps:
+      - name: Checkout tested commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          fetch-depth: 2
+
+      - name: Check changed module files
+        id: changed-files
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $changedFiles = @(git diff --name-only HEAD^ HEAD)
+          if ($LASTEXITCODE -ne 0) { throw 'Could not inspect the tested commit.' }
+
+          $moduleFiles = @($changedFiles | Where-Object { $_ -match '^WoL/.*\.ps[^/]*$' })
+          if ($moduleFiles.Count -eq 0) {
+              Add-Content -Path $env:GITHUB_OUTPUT -Value 'publish_module=false' -Encoding utf8
+              Write-Host 'No PowerShell module files changed; skipping publication.'
+          }
+          else {
+              Add-Content -Path $env:GITHUB_OUTPUT -Value 'publish_module=true' -Encoding utf8
+              Write-Host "Changed module files: $($moduleFiles -join ', ')"
+          }
+
+      - name: Validate module and check Gallery version
+        id: version
+        if: steps.changed-files.outputs.publish_module == 'true'
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $manifest = Test-ModuleManifest -Path (Join-Path $PWD 'WoL/WoL.psd1')
+          Import-Module (Join-Path $PWD 'WoL') -Force
+
+          $publishedModule = Find-Module -Name $manifest.Name -Repository PSGallery -ErrorAction SilentlyContinue
+          if ($publishedModule -and [version]$publishedModule.Version -ge $manifest.Version) {
+              Add-Content -Path $env:GITHUB_OUTPUT -Value 'should_publish=false' -Encoding utf8
+              Write-Warning "Gallery already has version $($publishedModule.Version); bump ModuleVersion before publishing another release."
+          }
+          else {
+              Add-Content -Path $env:GITHUB_OUTPUT -Value 'should_publish=true' -Encoding utf8
+              Write-Host "Ready to publish $($manifest.Name) $($manifest.Version)."
+          }
+
+      - name: Publish module
+        if: steps.version.outputs.should_publish == 'true'
+        shell: pwsh
+        env:
+          PSGALLERY_API_KEY: ${{ secrets.PSGALLERY_API_KEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ([string]::IsNullOrWhiteSpace($env:PSGALLERY_API_KEY)) {
+              throw 'Add the PSGALLERY_API_KEY repository secret before publishing.'
+          }
+
+          Publish-Module -Path (Join-Path $PWD 'WoL') -Repository PSGallery -NuGetApiKey $env:PSGALLERY_API_KEY -Force -Verbose
