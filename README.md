@@ -24,7 +24,19 @@ A small PowerShell module and interactive console application for sending Wake-o
 
 ## Installation
 
-Clone or download this repository, then import the module from the repository root:
+The `WoL` module is available in the [PowerShell Gallery](https://www.powershellgallery.com/packages/WoL). Install it for your current user with:
+
+```powershell
+Install-Module -Name WoL -Scope CurrentUser
+```
+
+Then import it into your session:
+
+```powershell
+Import-Module WoL
+```
+
+Alternatively, clone or download this repository, then import the module from the repository root:
 
 ```powershell
 Import-Module ./WoL
